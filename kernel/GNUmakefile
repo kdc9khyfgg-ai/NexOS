@@ -27,7 +27,7 @@ else
     CC := cc
 endif
 
-# Defaults overrides for variables if using "llvm" as toolchain.
+# Defaults overrides for variables if using LLVM.
 ifeq ($(TOOLCHAIN),llvm)
     CC := clang
 endif
@@ -94,7 +94,7 @@ override CFLAGS += \
     -fno-stack-protector \
     -fno-stack-check \
     -fno-PIC \
-    -ffunction-sections \ 
+    -ffunction-sections \
     -fdata-sections \
     -m64 \
     -march=x86-64 \
@@ -130,6 +130,7 @@ override LDFLAGS := \
 ifeq ($(CC_IS_CLANG),1)
     override CC += \
         -target x86_64-unknown-none-elf
+
     # Use LLD unless LDFLAGS picks another linker.
     override LDFLAGS := \
         -fuse-ld=lld \
@@ -243,7 +244,7 @@ ifeq ($(call LD_HAS_FLAG,-no-pie),1)
         -Wl,-no-pie
 endif
 
-# Use "find" to glob all *.c, *.S, and *.asm files in the tree and obtain the
+# Use "find" to glob all *.c, *.cpp, *.S, and *.asm files in the tree and obtain the
 # object and header dependency file names.
 override SRCFILES := $(shell find -L src cc-runtime/src -type f 2>/dev/null | LC_ALL=C sort)
 override CFILES := $(filter %.c,$(SRCFILES))
@@ -289,6 +290,7 @@ obj/src/memory.c.o obj/cc-runtime/src/cc-runtime.c.o: override CFLAGS += -fno-lt
 obj/%.c.o: %.c GNUmakefile obj/CC obj/CFLAGS obj/CPPFLAGS
 	mkdir -p "$(dir $@)"
 	$(CC) $(CFLAGS) $(CPPFLAGS) -c $< -o $@
+
 
 # Compilation rules for *.S files.
 obj/%.S.o: %.S GNUmakefile obj/CC obj/CFLAGS obj/CPPFLAGS

@@ -3,6 +3,7 @@
 
 #include "idt.h"
 #include "pic.h"
+#include "keyboard.h"
 
 static struct idt_entry idt_table[IDT_ENTRIES];
 
@@ -127,7 +128,7 @@ void idt_init(void) {
         (uintptr_t)idt_default_handler;
 
     for (uint16_t i = 0; i < IDT_ENTRIES; i++) {
-        idt_set_gate((uint8_t)i,default_address, code_selector, 0);
+        idt_set_gate((uint8_t)i, default_address, code_selector, 0);
     }
 
     // Instalamos los 32 handlers de excepciones.
@@ -203,7 +204,7 @@ static uint8_t inb(uint16_t port) {
         "inb %1, %0"
         : "=a"(value)
         : "Nd"(port)
-    );
+        );
 
     return value;
 }
@@ -216,9 +217,11 @@ void irq_handler(struct idt_exception_frame* frame) {
         idt_irq_count[irq]++;
     }
 
-    // Teclado: hay que leer el puerto 0x60 o el controlador no envia mas.
+    // Procesamos las interrupciones del teclado.
     if (irq == 1) {
         idt_last_scancode = inb(0x60);
+
+        keyboard_process_scancode(idt_last_scancode);
     }
 
     // Avisamos al PIC que terminamos, o no llegan mas interrupciones.

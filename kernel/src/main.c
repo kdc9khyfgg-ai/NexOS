@@ -8,6 +8,9 @@
 #include "tss.h"
 #include "pmm.h"
 #include "pic.h"
+#include "keyboard.h"
+#include "pit.h"
+#include "vmm.h"
 
 
 // Revision base de Limine.
@@ -96,20 +99,21 @@ static void fb_put_pixel(
         return;
     }
 
-    volatile uint32_t* pixels = fb->address;
+    volatile uint32_t* pixels = (volatile uint32_t*)fb->address;
     pixels[y * (fb->pitch / 4) + x] = color;
 }
 
 // Fuente de 5 x 7 píxeles para NexOS.
 static const uint8_t nexos_font[5][7] = {
     {17, 25, 21, 19, 17, 17, 17}, // N
-    {31, 16, 16, 30, 16, 16, 31}, // E
-    {17, 17, 10, 4, 10, 17, 17},  // X
+    {0, 0, 14, 17, 31, 16, 15},   // e
+    {0, 0, 17, 10, 4, 10, 17},    // x
     {14, 17, 17, 17, 17, 17, 14}, // O
     {15, 16, 16, 14, 1, 1, 30}    // S
 };
 
-// Dibuja el logo NexOS.
+
+// Dibuja el logo NexOS con bordes redondeados.
 static void fb_draw_nexos(
     struct limine_framebuffer* fb,
     size_t x,
@@ -117,21 +121,39 @@ static void fb_draw_nexos(
     uint32_t color
 ) {
     const size_t escala = 8;
+    const size_t radio = 2;
 
     for (size_t letra = 0; letra < 5; letra++) {
         for (size_t fila = 0; fila < 7; fila++) {
             for (size_t columna = 0; columna < 5; columna++) {
+
                 if (nexos_font[letra][fila] &
                     (1u << (4 - columna))) {
 
+                    size_t px = x + (letra * 6 + columna) * escala;
+                    size_t py = y + fila * escala;
+
                     for (size_t dy = 0; dy < escala; dy++) {
                         for (size_t dx = 0; dx < escala; dx++) {
-                            fb_put_pixel(
-                                fb,
-                                x + (letra * 6 + columna) * escala + dx,
-                                y + fila * escala + dy,
-                                color
-                            );
+
+                            size_t borde_x = dx < escala - dx
+                                ? dx : escala - dx;
+
+                            size_t borde_y = dy < escala - dy
+                                ? dy : escala - dy;
+
+                            if ((borde_x >= radio ||
+                                 borde_y >= radio) ||
+                                (borde_x * borde_x +
+                                 borde_y * borde_y >= radio * radio)) {
+
+                                fb_put_pixel(
+                                    fb,
+                                    px + dx,
+                                    py + dy,
+                                    color
+                                );
+                            }
                         }
                     }
                 }
@@ -139,6 +161,7 @@ static void fb_draw_nexos(
         }
     }
 }
+
 
 // Fuente de letras mayúsculas de 5 x 7 píxeles.
 static const uint8_t font[26][7] = {
@@ -573,7 +596,7 @@ void kernel_show_exception(
     uint32_t amarillo = fb_pixel(fb, 255, 220, 0);
 
     // Pinta toda la pantalla de rojo oscuro.
-    volatile uint32_t* pixels = fb->address;
+    volatile uint32_t* pixels = (volatile uint32_t*)fb->address;
 
     for (size_t y = 0; y < fb->height; y++) {
         for (size_t x = 0; x < fb->width; x++) {
@@ -625,7 +648,7 @@ void kernel_show_exception(
                     control[i].nombre, control[i].valor, blanco, escala);
     }
 
-    // Registros generales (dos columnas, debajo).
+    // R egistros generales (dos columnas, debajo).
     const struct { const char* nombre; uint64_t valor; } generales[] = {
         { "RAX:", frame->rax }, { "RBX:", frame->rbx },
         { "RCX:", frame->rcx }, { "RDX:", frame->rdx },
@@ -656,20 +679,35 @@ void kernel_show_exception(
     }
 }
 
-// Dibuja el fondo degradado.
-static void fb_pattern(struct limine_framebuffer* fb) {
-    volatile uint32_t* fb_ptr = fb->address;
 
+// Fondo oscuro con degradado azul y violeta sutil.
+static void fb_pattern(struct limine_framebuffer* fb) {
+    volatile uint32_t* fb_ptr = (volatile uint32_t*)fb->address;
     for (size_t y = 0; y < fb->height; y++) {
         for (size_t x = 0; x < fb->width; x++) {
-            uint8_t red =
-                15 + (uint64_t)x * 55 / fb->width;
 
-            uint8_t green =
-                8 + (uint64_t)y * 12 / fb->height;
+            uint64_t nx = (uint64_t)x * 255 / fb->width;
+            uint64_t ny = (uint64_t)y * 255 / fb->height;
 
-            uint8_t blue =
-                45 + (uint64_t)x * 110 / fb->width;
+            uint8_t red = 8 + (nx * 5 / 255);
+            uint8_t green = 10 + (ny * 3 / 255);
+            uint8_t blue = 20 + (nx * 12 / 255);
+
+            // Brillo suave cerca del centro.
+            int64_t dx = (int64_t)x - (int64_t)(fb->width / 2);
+            int64_t dy = (int64_t)y - (int64_t)(fb->height / 2);
+
+            uint64_t distance = (uint64_t)(dx * dx + dy * dy);
+            uint64_t radius = (uint64_t)(fb->width / 2) *
+                (fb->width / 2);
+
+            if (distance < radius) {
+                uint64_t glow = (radius - distance) * 255 / radius;
+
+                red += (uint8_t)(glow * 8 / 255);
+                green += (uint8_t)(glow * 5 / 255);
+                blue += (uint8_t)(glow * 22 / 255);
+            }
 
             fb_ptr[y * (fb->pitch / 4) + x] =
                 fb_pixel(fb, red, green, blue);
@@ -695,8 +733,154 @@ static void fb_fill_rect(
     }
 }
 
+
+static void fb_draw_pmm_info(
+    struct limine_framebuffer* fb,
+    uint32_t color
+) {
+
+    uint64_t memoria = pmm_get_free_memory();
+    uint64_t mb = memoria / (1024 * 1024);
+
+    char texto[32] = "PMM LIBRE: ";
+    char numero[21];
+    size_t cantidad = 0;
+
+    do {
+        numero[cantidad++] = '0' + (mb % 10);
+        mb /= 10;
+    } while (mb > 0 && cantidad < sizeof(numero));
+
+    size_t longitud = 11;
+
+    while (cantidad > 0) {
+        texto[longitud++] = numero[--cantidad];
+    }
+
+
+    texto[longitud] = '\0';
+
+    fb_draw_text(
+        fb,
+        40,
+        210,
+        texto,
+        color,
+        2
+    );
+}
+
+static void fb_draw_pit_info(
+    struct limine_framebuffer* fb,
+    uint32_t color
+) {
+    uint64_t ticks = idt_irq_count[0];
+
+    char texto[32] = "PIT TICKS: ";
+    char numero[21];
+    size_t cantidad = 0;
+
+    
+    do {
+        numero[cantidad++] = '0' + (ticks % 10);
+        ticks /= 10;
+    } while (ticks > 0 && cantidad < sizeof(numero));
+
+    size_t longitud = 11;
+
+    while (cantidad > 0) {
+        texto[longitud++] = numero[--cantidad];
+    }
+
+    texto[longitud] = '\0';
+
+    fb_draw_text(fb, 40, 160, texto, color, 2);
+
+}
+
+static void fb_draw_keyboard_buffer(struct limine_framebuffer* fb) {
+    static size_t posicion = 0;
+    static uint32_t cursor_x = 40;
+    static uint32_t cursor_y = 260;
+
+    char caracter;
+
+    while (keyboard_getchar(&caracter)) {
+
+        if (caracter >= 'a' && caracter <= 'z') {
+            caracter -= 'a' - 'A';
+        }
+
+        if (posicion < 31) {
+            fb_draw_char(fb, cursor_x, cursor_y, caracter, 0xFFFFFFFF, 2);
+
+            posicion++;
+            cursor_x += 16;
+        }
+
+        if (cursor_x + 16 >= fb->width) {
+            cursor_x = 40;
+            cursor_y += 20;
+        }
+
+        if (cursor_y + 20 >= fb->height) {
+            cursor_x = 40;
+            cursor_y = 260;
+            posicion = 0;
+        }
+    }
+}
+
+
+// Muestra informacion del administrador de memoria virtual
+static void fb_draw_vmm_info(
+    struct limine_framebuffer* fb,
+    uint32_t color
+) {
+    bool initialized = vmm_is_initialized();
+    uint64_t hhdm = vmm_get_hhdm_offset();
+
+    uint64_t cr3 = vmm_get_cr3();
+
+    // Comprobamos que CR3 contiene una direccion valida
+    if (cr3 != 0) {
+        fb_draw_text(fb, 40, 170, "CR3: ACTIVE", color, 2);
+    }
+    else {
+        fb_draw_text(fb, 40, 170, "CR3: INVALID", color, 2);
+    }
+
+
+    // Comprobamos el estado del VMM
+    if (initialized) {
+        fb_draw_text(fb, 40, 110, "VMM: INITIALIZED", color, 2);
+    }
+    else {
+        fb_draw_text(fb, 40, 110, "VMM: NOT INITIALIZED", color, 2);
+    }
+
+    // Comprobamos el desplazamiento HHDM
+    if (hhdm != 0) {
+        fb_draw_text(fb, 40, 130, "HHDM: ACTIVE", color, 2);
+    }
+    else {
+        fb_draw_text(fb, 40, 130, "HHDM: INACTIVE", color, 2);
+    }
+
+    // Comprobamos la alineacion del HHDM
+    if ((hhdm & (VMM_PAGE_SIZE - 1)) == 0) {
+        fb_draw_text(fb, 40, 150, "HHDM ALIGN: OK", color, 2);
+    }
+    else {
+        fb_draw_text(fb, 40, 150, "HHDM ALIGN: ERROR", color, 2);
+    }
+   
+}
+
+static volatile uint64_t vmm_test_value = 0x123456789ABCDEF0;
+
 // Punto de entrada del kernel
-void kmain(void) {
+void kmain(void){
     if (!LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision)) {
         hcf();
     }
@@ -747,13 +931,48 @@ void kmain(void) {
     // Reubicamos el PIC (vectores 32-47) y dejamos todas las IRQ bloqueadas.
     pic_init();
 
+    // Inicializamos el temporizador a 100 interrupciones por segundo
+    pit_init(100);
+
+
     // Inicializamos el administrador de memoria física.
     pmm_init(
         memory_map_request.response,
         hhdm_request.response->offset
     );
 
-    // Dibuja el fondo.
+    vmm_init(hhdm_request.response->offset);
+
+    // Probamos la traduccion de una direccion virtual
+    uint64_t vmm_test_physical = 0;
+
+    bool vmm_test_ok = vmm_translate(
+        (uint64_t)(uintptr_t)&vmm_test_value,
+        &vmm_test_physical
+    );
+
+    // Guardamos la memoria libre inicial
+    uint64_t memoria_inicial = pmm_get_free_memory();
+
+    // Reservamos dos páginas
+    uint64_t pagina1 = pmm_alloc_page();
+    uint64_t pagina2 = pmm_alloc_page();
+
+    // Liberamos la primera página si se reservó correctamente
+    if (pagina1 != 0) {
+        pmm_free_page(pagina1);
+    }
+
+    // Liberamos la segunda página si se reservó correctamente
+    if (pagina2 != 0) {
+        pmm_free_page(pagina2);
+    }
+
+    // Consultamos la memoria libre final
+    uint64_t memoria_final = pmm_get_free_memory();
+  
+
+    // Dibuja el fondo
     fb_pattern(framebuffer);
 
     uint32_t blanco = fb_pixel(framebuffer, 255, 255, 255);
@@ -771,25 +990,88 @@ void kmain(void) {
 
     fb_draw_nexos(framebuffer, x, y, blanco);
 
-    // Muestra información de la CPU.
-    fb_draw_cpu_info(framebuffer, blanco);
+    fb_draw_pmm_info(framebuffer, blanco);
+
+    fb_draw_vmm_info(framebuffer, blanco);
+
+    // Mostramos el resultado de la traduccion
+    if (vmm_test_ok) {
+        fb_draw_reg(
+            framebuffer,
+            40,
+            190,
+            "VMM PHYS:",
+            vmm_test_physical,
+            blanco,
+            2
+        );
+    }
+    else {
+        fb_draw_text(
+            framebuffer,
+            40,
+            190,
+            "VMM TRANSLATION FAILED",
+            blanco,
+            2
+        );
+    }
+
+    // Consultamos el registro CR0
+    uint64_t cr0;
+    __asm__ volatile ("mov %%cr0, %0" : "=r"(cr0));
+
+    // Comprobamos si la paginación está activada
+    if (cr0 & (1ULL << 31)) {
+        fb_draw_text(framebuffer, 40, 70, "PAGING: ON", blanco, 2);
+    }
+    else {
+        fb_draw_text(framebuffer, 40, 70, "PAGING: OFF", blanco, 2);
+    }
+
+    // Consultamos el registro CR3
+    uint64_t cr3;
+    __asm__ volatile ("mov %%cr3, %0" : "=r"(cr3));
+
+    // Mostramos la dirección de CR3
+    fb_draw_reg(framebuffer, 40, 90, "CR3:", cr3, blanco, 2);
+
+    // Muestra información de la CPU
+    // fb_draw_cpu_info(framebuffer, blanco);
 
     // Muestra la memoria RAM utilizable.
-    fb_draw_ram_info(framebuffer, blanco);
+    // fb_draw_ram_info(framebuffer, blanco);
 
     // Muestra el selector del registro TR.
-    fb_draw_tr_info(framebuffer, blanco);
+    // fb_draw_tr_info(framebuffer, blanco);
 
     // PRUEBA TEMPORAL de excepciones: descomentá UNA sola línea para probar.
     // __asm__ volatile ("ud2");                  // vector 6
     // *(volatile uint64_t*)0xDEADBEEF000 = 1;    // vector 14
 
-    // Mantiene la pantalla estable. 
+    // Habilitamos la interrupción del temporizador (IRQ 0)
+    pic_clear_mask(0);
+
     // Habilitamos la interrupción del teclado (IRQ 1)
     pic_clear_mask(1);
 
-    // Esperamos interrupciones
+    // Activamos las interrupciones del procesador
+    __asm__ volatile ("sti");
+
     for (;;) {
-        __asm__ volatile ("sti; hlt");
+        __asm__ volatile ("hlt");
+
+        fb_draw_keyboard_buffer(framebuffer);
+        fb_draw_pit_info(framebuffer, blanco);
+
+        fb_draw_reg(
+            framebuffer,
+            40,
+            230,
+            "KBD IRQ:",
+            idt_irq_count[1],
+            blanco,
+            2
+        );
     }
 }

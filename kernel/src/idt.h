@@ -1,3 +1,4 @@
+
 #ifndef IDT_H
 #define IDT_H
 
@@ -49,26 +50,34 @@ struct idt_exception_frame {
     uint64_t ss;
 };
 
-// Ultima excepcion registrada.
-extern volatile uint64_t idt_last_exception;
-extern volatile uint64_t idt_last_error_code;
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-// Cantidad de veces que llego cada IRQ y ultimo scancode del teclado.
-extern volatile uint64_t idt_irq_count[16];
-extern volatile uint8_t idt_last_scancode;
+    // Ultima excepcion registrada.
+    extern volatile uint64_t idt_last_exception;
+    extern volatile uint64_t idt_last_error_code;
 
-void idt_init(void);
+    // Cantidad de veces que llego cada IRQ y ultimo scancode del teclado.
+    extern volatile uint64_t idt_irq_count[16];
+    extern volatile uint8_t idt_last_scancode;
 
-void irq_handler(struct idt_exception_frame* frame);
+    void idt_init(void);
 
-void idt_exception_report(
-    struct idt_exception_frame* frame
-);
+    void irq_handler(struct idt_exception_frame* frame);
 
-// Dibuja el reporte en pantalla (esta definida en main.c).
-void kernel_show_exception(
-    const struct idt_exception_frame* frame,
-    uint64_t cr2
-);
+    void idt_exception_report(
+        struct idt_exception_frame* frame
+    );
+
+    // Dibuja el reporte en pantalla
+    void kernel_show_exception(
+        const struct idt_exception_frame* frame,
+        uint64_t cr2
+    );
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

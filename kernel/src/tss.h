@@ -27,11 +27,26 @@ struct tss {
     uint16_t iomap_base;
 } __attribute__((packed));
 
+#ifdef __cplusplus
+
+static_assert(sizeof(struct tss) == 104,
+    "Error: tamaño incorrecto de TSS");
+
+extern "C" {
+
+#else
+
 _Static_assert(sizeof(struct tss) == 104,
     "Error: tamaño incorrecto de TSS");
 
+#endif
+
 void tss_init(void);
-struct tss *tss_get(void);
+struct tss* tss_get(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
 

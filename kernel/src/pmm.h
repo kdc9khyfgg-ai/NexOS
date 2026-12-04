@@ -1,3 +1,4 @@
+
 #ifndef PMM_H
 #define PMM_H
 
@@ -7,15 +8,23 @@
 
 #define PMM_PAGE_SIZE 4096
 
-void pmm_init(
-    struct limine_memmap_response *memory_map,
-    uint64_t hhdm_offser
-);
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-uint64_t pmm_alloc_page(void);
+    void pmm_init(
+        struct limine_memmap_response* memory_map,
+        uint64_t hhdm_offset
+    );
 
-void pmm_free_page(uint64_t physical_address);
+    uint64_t pmm_alloc_page(void);
 
-uint64_t pmm_get_free_memory(void);
+    void pmm_free_page(uint64_t physical_address);
+
+    uint64_t pmm_get_free_memory(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
