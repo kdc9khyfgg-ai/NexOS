@@ -11,6 +11,8 @@
 #include "keyboard.h"
 #include "pit.h"
 #include "vmm.h"
+#include "proc_selftest.h"
+#include "acpi/acpi.h"
 
 
 // Revision base de Limine.
@@ -890,6 +892,9 @@ void kmain(void){
         hcf();
     }
 
+    // ACPI no es obligatorio para continuar; otros módulos pueden consultarlo.
+    bool acpi_ready = acpi_init_from_limine(hhdm_request.response->offset);
+
     // Comprobamos que Limine haya proporcionado el mapa de memoria
     if (memory_map_request.response == NULL ||
         memory_map_request.response->entries == NULL ||
@@ -970,6 +975,9 @@ void kmain(void){
 
     // Consultamos la memoria libre final
     uint64_t memoria_final = pmm_get_free_memory();
+
+    // Prueba de cambio de contexto (isla de procesos).
+    bool proc_ok = proc_selftest_run();
   
 
     // Dibuja el fondo
@@ -993,6 +1001,11 @@ void kmain(void){
     fb_draw_pmm_info(framebuffer, blanco);
 
     fb_draw_vmm_info(framebuffer, blanco);
+
+    fb_draw_text(framebuffer, 40, 50,
+        proc_ok ? "PROC: OK" : "PROC: FAIL", blanco, 2);
+    fb_draw_text(framebuffer, 40, 30,
+        acpi_ready ? "ACPI: READY" : "ACPI: UNAVAILABLE", blanco, 2);
 
     // Mostramos el resultado de la traduccion
     if (vmm_test_ok) {

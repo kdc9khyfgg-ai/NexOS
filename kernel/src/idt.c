@@ -76,6 +76,7 @@ static void (* const irq_stubs[16])(void) = {
 
 volatile uint64_t idt_irq_count[16];
 volatile uint8_t idt_last_scancode = 0;
+void (* volatile idt_timer_hook)(void) = NULL;
 
 static void (* const exception_handlers[32])(void) = {
     isr0, isr1, isr2, isr3,
@@ -226,4 +227,9 @@ void irq_handler(struct idt_exception_frame* frame) {
 
     // Avisamos al PIC que terminamos, o no llegan mas interrupciones.
     pic_send_eoi(irq);
+
+    // Gancho del timer (lo usa el planificador). Va despues del EOI.
+    if (irq == 0 && idt_timer_hook != NULL) {
+        idt_timer_hook();
+    }
 }

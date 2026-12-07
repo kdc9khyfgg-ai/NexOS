@@ -25,6 +25,8 @@ static struct {
     uint64_t code;
     uint64_t data;
     struct gdt_tss_entry tss;
+    uint64_t user_data;   // 0x28 -> selector 0x2B
+    uint64_t user_code;   // 0x30 -> selector 0x33
 } __attribute__((packed)) gdt;
 
 extern void gdt_load(struct gdt_pointer* gdtr);
@@ -42,6 +44,10 @@ void gdt_init(void) {
 
     // Segmento de datos.
     gdt.data = 0x00CF92000000FFFF;
+
+    // Segmentos de usuario (Ring 3), al final para no mover los selectores existentes.
+    gdt.user_data = 0x00CFF2000000FFFF;
+    gdt.user_code = 0x00AFFA000000FFFF;
 
     // Entrada TSS de 64 bits.
     gdt.tss.limit_low = limit & 0xFFFF;

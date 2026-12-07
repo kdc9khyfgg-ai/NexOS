@@ -61,6 +61,8 @@ extern "C" {
     // Cantidad de veces que llego cada IRQ y ultimo scancode del teclado.
     extern volatile uint64_t idt_irq_count[16];
     extern volatile uint8_t idt_last_scancode;
+    // Gancho opcional: se llama despues del EOI cuando llega el IRQ 0 (timer).
+    extern void (* volatile idt_timer_hook)(void);
 
     void idt_init(void);
 
