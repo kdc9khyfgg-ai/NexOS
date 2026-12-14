@@ -15,6 +15,7 @@ static void task_reset(struct task* t) {
     t->wake_tick = 0;
     t->cpu_ticks = 0;
     t->exit_code = 0;
+    t->cr3 = 0;
 
     for (size_t i = 0; i < TASK_NAME_MAX; i++) {
         t->name[i] = '\0';

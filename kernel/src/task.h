@@ -39,6 +39,7 @@ struct task {
     uint64_t         wake_tick;    // tick en el que despierta (Fase 3)
     uint64_t         cpu_ticks;    // ticks consumidos
     int32_t          exit_code;
+    uint64_t         cr3;          // espacio de direcciones del proceso (0 = el del kernel)
 
         char             name[TASK_NAME_MAX];
 

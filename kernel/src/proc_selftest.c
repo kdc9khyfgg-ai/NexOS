@@ -4,6 +4,7 @@
 #include "context.h"
 #include "sched.h"
 #include "proc_selftest.h"
+#include "uvm_selftest.h"
 
 static unsigned failed_step = 0;
 
@@ -323,6 +324,11 @@ bool proc_selftest_run(void) {
     }
 
     if (!selftest_sched()) {
+        return false;
+    }
+
+    if (!uvm_selftest_run()) {
+        failed_step = 50 + uvm_selftest_failed_step();
         return false;
     }
 

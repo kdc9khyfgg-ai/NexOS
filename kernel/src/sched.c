@@ -4,6 +4,15 @@
 #include "sched.h"
 #include "context.h"
 
+// Ganchos de arquitectura: al cambiar de tarea (RSP0 del TSS, CR3) y al
+// liberar una tarea terminada (destruir su espacio de direcciones).
+#ifdef NEXOS_HOST_TEST
+static inline void proc_arch_on_switch(struct task* next) { (void)next; }
+static inline void proc_arch_on_reap(struct task* z) { (void)z; }
+#else
+#include "proc_arch.h"
+#endif
+
 // ---- Control de interrupciones -------------------------------------------
 // Las colas no tienen bloqueo, asi que toda operacion del planificador se
 // hace con las interrupciones desactivadas. NEXOS_HOST_TEST solo se define
@@ -75,6 +84,7 @@ static void switch_to(struct task* cur, struct task* next) {
     next->state = TASK_RUNNING;
     current_task = next;
     quantum_left = SCHED_QUANTUM_TICKS;
+    proc_arch_on_switch(next);
     context_switch(&cur->kernel_rsp, next->kernel_rsp);
 }
 
@@ -101,6 +111,8 @@ static void reap_zombies(void) {
         if (stack_index_of(z, &index)) {
             stack_used[index] = false;
         }
+
+        proc_arch_on_reap(z);
 
         z->kstack_base = NULL;
         z->kstack_size = 0;

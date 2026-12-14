@@ -244,13 +244,14 @@ ifeq ($(call LD_HAS_FLAG,-no-pie),1)
         -Wl,-no-pie
 endif
 
-# Use "find" to glob all *.c, *.cpp, *.S, and *.asm files in the tree and obtain the
+# Use "find" to glob the kernel sources in the tree and obtain the
 # object and header dependency file names.
 override SRCFILES := $(shell find -L src cc-runtime/src -type f 2>/dev/null | LC_ALL=C sort)
 override CFILES := $(filter %.c,$(SRCFILES))
 override ASFILES := $(filter %.S,$(SRCFILES))
+override RUSTFILES := $(filter src/usb/usb.rs src/mouse/mouse.rs src/net/net.rs src/audio/ac97.rs src/hwmem/hwmem.rs,$(SRCFILES))
 override NASMFILES := $(filter %.asm,$(SRCFILES))
-override OBJ := $(addprefix obj/,$(CFILES:.c=.c.o) $(ASFILES:.S=.S.o) $(NASMFILES:.asm=.asm.o))
+override OBJ := $(addprefix obj/,$(CFILES:.c=.c.o) $(ASFILES:.S=.S.o) $(NASMFILES:.asm=.asm.o) $(RUSTFILES:.rs=.rs.a))
 override HEADER_DEPS := $(addprefix obj/,$(CFILES:.c=.c.d) $(ASFILES:.S=.S.d) $(NASMFILES:.asm=.asm.d))
 
 # Default target. This must come first, before header dependencies.
@@ -297,6 +298,15 @@ obj/%.S.o: %.S GNUmakefile obj/CC obj/CFLAGS obj/CPPFLAGS
 	mkdir -p "$(dir $@)"
 	$(CC) $(CFLAGS) $(CPPFLAGS) -c $< -o $@
 
+
+obj/src/usb/usb.rs.a: src/usb/usb.h src/usb/xhci.rs
+obj/src/hwmem/hwmem.rs.a: src/hwmem/hwmem.h
+obj/src/mouse/mouse.rs.a: src/mouse/hid.h
+obj/src/net/net.rs.a: src/net/ethernet.h src/net/e1000.h src/net/e1000.rs src/net/e1000.h src/net/e1000.rs
+obj/src/audio/ac97.rs.a: src/audio/ac97.h src/audio/driver.rs
+obj/%.rs.a: %.rs GNUmakefile
+	mkdir -p "$(dir $@)"
+	rustc --crate-name $(basename $(notdir $<)) --crate-type staticlib --target x86_64-unknown-none --edition=2021 -C opt-level=2 -C panic=abort $< -o $@
 # Compilation rules for *.asm (nasm) files.
 obj/%.asm.o: %.asm GNUmakefile obj/NASMFLAGS
 	mkdir -p "$(dir $@)"
@@ -325,3 +335,11 @@ install: all
 uninstall:
 	rm -f "$(DESTDIR)$(PREFIX)/share/$(OUTPUT)/$(OUTPUT)"
 	-rmdir "$(DESTDIR)$(PREFIX)/share/$(OUTPUT)"
+
+
+
+
+
+
+
+
